@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { api } from '@/services/api'
+import { rejections } from '@/services/rejections'
 
 const props = defineProps({
   businessId: { type: String, required: true },
@@ -40,8 +41,8 @@ const rejectReason = ref('')
 
 // Delete modal
 const showDeleteModal = ref(false)
-// Suspend modal
-const showSuspendModal = ref(false)
+// Rejection remembered in this browser (see services/rejections.js).
+const rejection = ref(null)
 // Approve modal
 const showApproveModal = ref(false)
 
@@ -74,7 +75,7 @@ const EMAIL_TEMPLATES = [
   {
     label: 'Invalid Certificate — Resubmission',
     subject: 'Action Required: Please Resubmit Your Certificate — FoodSave',
-    body: `Dear {owner},\n\nWe reviewed the certificate submitted for {name} on the FoodSave platform and unfortunately found that it is not valid or has expired.\n\nTo complete your business verification and become visible to customers, we need a valid, up-to-date Food Safety / HACCP certificate.\n\nPlease reply directly to this email with your updated certificate attached (PDF or image). There is no need to log in or re-register — simply reply with the file and we will update your profile.\n\nIf you have any questions or need assistance obtaining the certificate, feel free to reach out.\n\nBest regards,\nFoodSave Admin Team\ncontact@foodsave.tech`,
+    body: `Dear {owner},\n\nWe reviewed the certificate submitted for {name} on the FoodSave platform and unfortunately found that it is not valid or has expired.\n\nReason: {reason}\n\nTo complete your business verification and become visible to customers, we need a valid, up-to-date Food Safety / HACCP certificate.\n\nPlease reply directly to this email with your updated certificate attached (PDF or image). There is no need to log in or re-register — simply reply with the file and we will update your profile.\n\nIf you have any questions or need assistance obtaining the certificate, feel free to reach out.\n\nBest regards,\nFoodSave Admin Team\ncontact@foodsave.tech`,
   },
 ]
 
@@ -118,14 +119,14 @@ async function loadBusiness() {
   }
 }
 
-onMounted(loadBusiness)
+onMounted(() => {
+  rejection.value = rejections.get(props.businessId)
+  loadBusiness()
+})
 
 const displayName = computed(() => business.value?.companyName || business.value?.name || '—')
-const ownerName = computed(() => {
-  const o = business.value?.owner || {}
-  return [o.firstName, o.lastName].filter(Boolean).join(' ') || '—'
-})
-const ownerEmail = computed(() => business.value?.ownerEmail || business.value?.owner?.email || '—')
+const ownerName = computed(() => business.value?.ownerName || '—')
+const ownerEmail = computed(() => business.value?.ownerEmail || '—')
 
 // All branches (the BE returns multiple `locations`). Each branch is enriched
 // with geocoded lat/lng if the stored values are missing or 0,0.
@@ -224,7 +225,13 @@ const registeredAt = computed(() => formatDate(business.value?.createdAt))
 const submittedAt = computed(() =>
   formatDate(business.value?.submittedAt || business.value?.createdAt),
 )
-const status = computed(() => business.value?.status || 'notValidated')
+const status = computed(() => {
+  if (business.value?.status === 'validated') return 'validated'
+  return rejection.value ? 'rejected' : 'notValidated'
+})
+const rejectedAtLabel = computed(() =>
+  rejection.value ? new Date(rejection.value.at).toLocaleString('en-GB') : '',
+)
 
 function formatDate(d) {
   if (!d) return '—'
@@ -364,6 +371,7 @@ async function confirmApprove() {
   showApproveModal.value = false
   try {
     await api.admin.setBusinessStatus(props.businessId, 'validated')
+    rejections.clear(props.businessId)
     showToast('Business approved')
     setTimeout(() => router.push({ name: 'admin-verifications' }), 600)
   } catch (e) {
@@ -378,9 +386,8 @@ function openReject() {
 }
 
 async function submitReject() {
-  // Note: the BE PATCH /admin/businesses/:id/status only accepts { status }.
-  // The reason is captured here for the admin's reference but is NOT sent yet
-  // (no field defined in the spec). Wire it through once BE supports a `reason`.
+  // The backend only accepts { status }, so the reason is kept in this
+  // browser (services/rejections.js) and put into the email to the owner.
   if (!rejectReason.value.trim()) {
     showToast('Please provide a reason', 'err')
     return
@@ -388,11 +395,16 @@ async function submitReject() {
   acting.value = true
   showRejectModal.value = false
   try {
-    await api.admin.setBusinessStatus(props.businessId, 'notValidated')
-    showToast('Business rejected')
-    setTimeout(() => router.push({ name: 'admin-verifications' }), 600)
+    if (status.value === 'validated') {
+      await api.admin.setBusinessStatus(props.businessId, 'notValidated')
+    }
+    rejections.set(props.businessId, rejectReason.value.trim())
+    rejection.value = rejections.get(props.businessId)
+    showToast('Business rejected — now tell the owner')
+    openEmail(EMAIL_TEMPLATES.find((t) => t.label.startsWith('Invalid Certificate')))
   } catch (e) {
     showToast(e.message || 'Rejection failed', 'err')
+  } finally {
     acting.value = false
   }
 }
@@ -421,40 +433,7 @@ function fmtMoney(n) {
   return `${Number(n || 0).toFixed(2)} лв`
 }
 
-// ── Suspend / Reactivate / Delete ──────────────────────────
-const accountActive = computed(() => (business.value?.accountStatus || 'active') !== 'suspended')
-
-async function suspend() {
-  showSuspendModal.value = true
-}
-
-async function confirmSuspend() {
-  acting.value = true
-  showSuspendModal.value = false
-  try {
-    await api.admin.updateBusiness(props.businessId, { status: 'suspended' })
-    business.value = { ...business.value, accountStatus: 'suspended' }
-    showToast('Business suspended')
-  } catch (e) {
-    showToast(e.message || 'Suspend failed', 'err')
-  } finally {
-    acting.value = false
-  }
-}
-
-async function reactivate() {
-  acting.value = true
-  try {
-    await api.admin.updateBusiness(props.businessId, { status: 'active' })
-    business.value = { ...business.value, accountStatus: 'active' }
-    showToast('Business reactivated')
-  } catch (e) {
-    showToast(e.message || 'Reactivate failed', 'err')
-  } finally {
-    acting.value = false
-  }
-}
-
+// ── Delete ────────────────────────────────────────────────
 function openDelete() {
   showDeleteModal.value = true
 }
@@ -473,9 +452,10 @@ async function confirmDelete() {
 }
 
 // ── Email templates (opens Gmail compose in new tab) ───────
-function openEmail() {
+function openEmail(template = null) {
   emailSubject.value = ''
   emailBody.value = ''
+  if (template) applyTemplate(template)
   showEmailModal.value = true
 }
 
@@ -485,6 +465,7 @@ function applyTemplate(tpl) {
     .replace(/\{name\}/g, displayName.value)
     .replace(/\{owner\}/g, ownerName.value !== '—' ? ownerName.value : ownerEmail.value)
     .replace(/\{eik\}/g, business.value?.bulstatVat || '')
+    .replace(/\{reason\}/g, rejection.value?.reason || rejectReason.value || '')
 }
 
 function sendEmail() {
@@ -500,6 +481,9 @@ function sendEmail() {
   window.open(url, '_blank', 'noopener')
   showEmailModal.value = false
   showToast('Opening Gmail compose…')
+  if (status.value === 'rejected') {
+    setTimeout(() => router.push({ name: 'admin-verifications' }), 600)
+  }
 }
 </script>
 
@@ -509,8 +493,17 @@ function sendEmail() {
       <button class="ver-btn" @click="router.push({ name: 'admin-verifications' })">
         ‹ Back to queue
       </button>
-      <span :class="['badge', status === 'validated' ? 'badge--ok' : 'badge--warn']">
-        {{ status === 'validated' ? 'Approved' : 'Pending' }}
+      <span
+        :class="[
+          'badge',
+          status === 'validated'
+            ? 'badge--ok'
+            : status === 'rejected'
+              ? 'badge--err'
+              : 'badge--warn',
+        ]"
+      >
+        {{ status === 'validated' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending' }}
       </span>
     </div>
 
@@ -521,6 +514,9 @@ function sendEmail() {
       <header class="rev-header">
         <h1 class="rev-title">{{ displayName }}</h1>
         <p class="rev-sub">Submitted {{ submittedAt }}</p>
+        <p v-if="rejection" class="rev-sub rev-rejected">
+          Rejected {{ rejectedAtLabel }} — {{ rejection.reason }}
+        </p>
       </header>
 
       <!-- Stats panel -->
@@ -553,17 +549,6 @@ function sendEmail() {
       <section class="rev-secondary-actions">
         <button class="ver-btn ver-btn--mail" :disabled="acting" @click="openEmail">
           📧 Email owner
-        </button>
-        <button
-          v-if="accountActive"
-          class="ver-btn ver-btn--warn"
-          :disabled="acting"
-          @click="suspend"
-        >
-          ⏸ Suspend
-        </button>
-        <button v-else class="ver-btn ver-btn--ok" :disabled="acting" @click="reactivate">
-          ▶ Reactivate
         </button>
         <button class="ver-btn ver-btn--danger" :disabled="acting" @click="openDelete">
           🗑 Delete
@@ -716,7 +701,7 @@ function sendEmail() {
       <footer class="rev-actions">
         <button
           class="rev-btn rev-btn--secondary"
-          :disabled="acting || status === 'notValidated'"
+          :disabled="acting || status === 'rejected'"
           @click="openReject"
         >
           {{ status === 'validated' ? 'Revoke verification' : 'Reject' }}
@@ -750,7 +735,9 @@ function sendEmail() {
     <div v-if="showRejectModal" class="rev-modal-backdrop" @click.self="showRejectModal = false">
       <div class="rev-modal" role="dialog" aria-modal="true">
         <h3>Reject verification</h3>
-        <p class="rev-sub">Provide a clear reason. This will be visible to the business owner.</p>
+        <p class="rev-sub">
+          Provide a clear reason. It goes into the email you send to the owner next.
+        </p>
         <textarea
           v-model="rejectReason"
           class="rev-textarea"
@@ -760,6 +747,21 @@ function sendEmail() {
         <div class="rev-modal-actions">
           <button class="ver-btn" @click="showRejectModal = false">Cancel</button>
           <button class="rev-btn rev-btn--danger" @click="submitReject">Confirm rejection</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete modal -->
+    <div v-if="showDeleteModal" class="rev-modal-backdrop" @click.self="showDeleteModal = false">
+      <div class="rev-modal" role="dialog" aria-modal="true">
+        <h3>Delete business?</h3>
+        <p class="rev-sub">
+          This permanently removes <strong>{{ displayName }}</strong> and all associated data. This
+          cannot be undone.
+        </p>
+        <div class="rev-modal-actions">
+          <button class="ver-btn" @click="showDeleteModal = false">Cancel</button>
+          <button class="rev-btn rev-btn--danger" @click="confirmDelete">Delete permanently</button>
         </div>
       </div>
     </div>
@@ -1324,6 +1326,10 @@ function sendEmail() {
   background: rgba(235, 130, 39, 0.15);
   color: var(--fs-accent);
 }
+.rev-rejected {
+  color: #b42318;
+}
+
 .badge--err {
   background: rgba(239, 154, 154, 0.15);
   color: var(--fs-error);

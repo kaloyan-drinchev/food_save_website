@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/services/api'
+import { rejections } from '@/services/rejections'
 
 const router = useRouter()
 
@@ -10,7 +11,7 @@ const loading = ref(true)
 const error = ref('')
 
 // Filters
-const filterStatus = ref('notValidated') // 'notValidated' | 'validated' | 'all'
+const filterStatus = ref('notValidated') // 'notValidated' | 'rejected' | 'validated' | 'all'
 const search = ref('')
 const sortDir = ref('desc') // 'desc' = newest first
 
@@ -19,7 +20,8 @@ const page = ref(1)
 const pageSize = 20
 
 const statusOptions = [
-  { value: 'notValidated', label: 'Pending / Rejected' },
+  { value: 'notValidated', label: 'Pending' },
+  { value: 'rejected', label: 'Rejected' },
   { value: 'validated', label: 'Approved' },
   { value: 'all', label: 'All' },
 ]
@@ -38,14 +40,21 @@ function mapRow(b) {
   return {
     id: String(b.id),
     name: b.companyName || b.name || 'Unnamed',
-    ownerEmail: b.ownerEmail || b.owner?.email || b.email || '—',
+    ownerEmail: b.ownerEmail || '—',
     city: loc.city || b.city || '—',
     submittedAt: b.submittedAt || b.createdAt || null,
     submittedAtLabel: formatDate(b.submittedAt || b.createdAt),
     submittedAtSort: new Date(b.submittedAt || b.createdAt || 0).getTime(),
     certificateCount: null, // null = unknown / loading
-    status: b.status || (b.isVerified ? 'validated' : 'notValidated'),
+    status: rowStatus(b),
+    rejectionReason: rejections.get(b.id)?.reason || '',
   }
+}
+
+function rowStatus(b) {
+  const verified = b.status === 'validated' || b.isVerified
+  if (verified) return 'validated'
+  return rejections.get(b.id) ? 'rejected' : 'notValidated'
 }
 
 function formatDate(d) {
@@ -99,6 +108,9 @@ onMounted(load)
 
 const filtered = computed(() => {
   let list = businesses.value
+  if (filterStatus.value !== 'all') {
+    list = list.filter((b) => b.status === filterStatus.value)
+  }
   const q = search.value.trim().toLowerCase()
   if (q) {
     list = list.filter(
@@ -219,7 +231,9 @@ function statusLabel(s) {
               </span>
             </td>
             <td>
-              <span :class="statusBadgeClass(b.status)">{{ statusLabel(b.status) }}</span>
+              <span :class="statusBadgeClass(b.status)" :title="b.rejectionReason">{{
+                statusLabel(b.status)
+              }}</span>
             </td>
             <td class="ver-cell-actions">
               <button class="ver-btn ver-btn--primary" @click="review(b)">Review</button>
