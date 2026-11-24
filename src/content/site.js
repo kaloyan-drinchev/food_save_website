@@ -92,7 +92,7 @@ export const logos = {
 /** App store links. `null` = not published yet (badge renders inert). */
 export const stores = {
   appStore: null,
-  googlePlay: null,
+  googlePlay: 'https://play.google.com/store/apps/details?id=tech.foodsave',
 }
 
 export const social = {
