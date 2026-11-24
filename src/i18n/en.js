@@ -487,13 +487,13 @@ export default {
 
     faq: {
       title: 'Frequently asked questions',
-      subtitle: 'Everything you need to know about FoodSave before we launch.',
+      subtitle: 'Everything you need to know about FoodSave.',
       q1: 'Is the food safe?',
       a1: 'Absolutely. Every partner venue on FoodSave holds valid food-handling permits and follows health and hygiene regulations. The food offered is unsold — not expired. It is the same quality food sold during the day, just offered at a better price so it does not go to waste.',
       q2: 'Which cities is FoodSave available in?',
       a2: 'We are launching in Sofia first. Once we have built a strong network of partners and customers, we plan to expand to other major Bulgarian cities.',
-      q3: 'When does the app launch?',
-      a3: 'The customer and business apps will be published on the App Store and Google Play very soon. Follow us on social media to be the first to know.',
+      q3: 'Where can I download the app?',
+      a3: 'FoodSave is already available on Google Play for Android \u2014 one app for both customers and businesses. The iOS version is in App Store review and is coming very soon. Follow us on social media to be the first to know.',
       q4: 'How much can I save?',
       a4: 'Customers can save a significant share of the usual price of meals and groceries. The exact discount depends on the offer, but great deals are the rule, not the exception.',
       q5: 'How do I become a partner business?',
