@@ -1,0 +1,94 @@
+# Builds the MyWallet iPhone app (mywallet/) and runs its logic checks.
+# Runs only when that folder changes; it does not touch the website.
+name: MyWallet iOS
+
+on:
+  push:
+    paths:
+      - "mywallet/**"
+      - ".github/workflows/mywallet-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mywallet
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Logic checks
+        run: |
+          set -o pipefail
+          sh Tests/run.sh 2>&1 | tee "$RUNNER_TEMP/logic.log"
+
+      - name: Build for the iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MyWallet.xcodeproj \
+            -target MyWallet \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 60
+
+      # Runs the app with its sample month and saves pictures of each screen
+      # in both themes and both languages.
+      - name: Screenshots
+        run: |
+          set -e
+          APP="build/Debug-iphonesimulator/MyWallet.app"
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone [0-9]+( Pro)? \(" | tail -n 1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "Simulator: $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p "$RUNNER_TEMP/shots"
+          shot() {
+            name="$1"; shift
+            xcrun simctl terminate "$DEVICE" com.example.mywallet 2>/dev/null || true
+            xcrun simctl launch "$DEVICE" com.example.mywallet -settings.askedNotifications YES "$@"
+            sleep 7
+            xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/shots/$name.png"
+          }
+          light_en="-settings.theme light -settings.language en"
+          light_bg="-settings.theme light -settings.language bg"
+          dark_bg="-settings.theme dark -settings.language bg"
+          shot 01-home-dark-bg -demoData $dark_bg -settings.setupDone YES
+          shot 02-home-light-en -demoData $light_en -settings.setupDone YES
+          shot 03-home-empty-light-bg $light_bg -settings.setupDone NO
+          shot 04-transactions-dark-bg -demoData $dark_bg -startTab transactions
+          shot 05-transactions-light-en -demoData $light_en -startTab transactions
+          shot 06-settings-light-bg -demoData $light_bg -startTab settings
+          shot 07-settings-dark-en -demoData -settings.theme dark -settings.language en -startTab settings
+          shot 08-editor-dark-bg -demoData $dark_bg -settings.setupDone YES -startSheet editor
+          shot 09-limit-light-bg -demoData $light_bg -settings.setupDone YES -startSheet limit
+          shot 10-guide-dark-bg -demoData $dark_bg -startSheet guide
+
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
+
+      # Puts the failing lines on the run's summary page, so a broken build
+      # can be read without opening the full log.
+      - name: Summarise failures
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP"
+          touch logic.log build.log
+          { grep -E "FAIL|error:" logic.log; grep -E "error:|BUILD FAILED" build.log; } | sort -u | head -n 80 > failures.txt || true
+          [ -s failures.txt ] || tail -n 40 build.log > failures.txt
+          message=$(sed -e 's/%/%25/g' failures.txt | awk '{printf "%s%%0A", $0}')
+          echo "::error title=MyWallet build::${message}"
