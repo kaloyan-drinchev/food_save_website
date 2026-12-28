@@ -1,20 +1,17 @@
 import SwiftUI
 
 // MARK: Brand colours
-
-/// The app's palette. Each colour is defined in the asset catalog, with a
-/// light and a dark variant where the two themes differ.
-extension Color {
-    /// Page background: near-white in the light theme, dark navy in the dark one.
-    static let appBackground = Color("AppBackground")
-    /// Panels and list rows sitting on the page background.
-    static let appSurface = Color("AppSurface")
-    /// Text and symbols drawn on top of the accent colour.
-    static let onAccent = Color("OnAccent")
-    /// Golden yellow, for things that need attention.
-    static let gold = Color("Gold")
-    static let navy = Color("Navy")
-}
+//
+// The palette lives in Assets.xcassets, each colour with a light and a dark
+// variant where the themes differ. Xcode generates the Swift names from the
+// asset names, so they are checked at compile time:
+//
+//   Color.appBackground  page: near-white / dark navy
+//   Color.appSurface     panels and list rows on the page
+//   Color.accentColor    emerald / mint
+//   Color.onAccent       text and symbols on top of the accent colour
+//   Color.gold           golden yellow, for things that need attention
+//   Color.navy           launch screen
 
 extension SpendCategory {
     var color: Color {
