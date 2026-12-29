@@ -14,19 +14,20 @@ import SwiftUI
 //   Color.navy           launch screen
 
 extension SpendCategory {
+    /// Red is left out on purpose: it is reserved for "over the limit".
     var color: Color {
         switch self {
         case .groceries: return .accentColor
         case .dining: return .orange
         case .transport: return .blue
-        case .fuel: return .red
+        case .fuel: return .indigo
         case .shopping: return .pink
         case .bills: return .gold
-        case .health: return .mint
+        case .health: return .teal
         case .entertainment: return .purple
         case .travel: return .cyan
         case .home: return .brown
-        case .income: return .teal
+        case .income: return .green
         case .other: return .gray
         }
     }

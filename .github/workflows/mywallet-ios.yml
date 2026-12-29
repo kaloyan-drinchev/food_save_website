@@ -83,8 +83,10 @@ jobs:
 
       - name: Print screenshots into the log
         run: |
+          plutil -p build/Debug-iphonesimulator/MyWallet.app/Info.plist | grep -E -A4 "UILaunchScreen|CFBundleIcons\"|CFBundleDisplayName"
+          grep -E "warning:" "$RUNNER_TEMP/build.log" | sed -E "s#$GITHUB_WORKSPACE/##" | sort -u | head -n 40 || true
           cd "$RUNNER_TEMP/shots"
-          for f in *.png; do
+          for f in 01*.png 02*.png; do
             sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out "${f%.png}.jpg" >/dev/null
             echo "SHOT-BEGIN ${f%.png}"
             base64 -i "${f%.png}.jpg" | fold -w 160

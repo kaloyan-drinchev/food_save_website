@@ -300,9 +300,10 @@ private struct CategoryLine: View {
     @EnvironmentObject private var settings: AppSettings
     let row: CategoryRow
 
+    /// The bar's colour says only how close the limit is, never the category.
     private var barColor: Color {
         switch row.level {
-        case .ok: return row.category.color
+        case .ok: return .accentColor
         case .near: return .gold
         case .over: return .red
         }
