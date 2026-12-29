@@ -21,7 +21,7 @@ extension SpendCategory {
         case .dining: return .orange
         case .transport: return .blue
         case .fuel: return .indigo
-        case .shopping: return .pink
+        case .shopping: return Color(red: 0.93, green: 0.42, blue: 0.74)
         case .bills: return .gold
         case .health: return .teal
         case .entertainment: return .purple

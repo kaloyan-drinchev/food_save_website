@@ -37,7 +37,8 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            await DemoData.seedIfRequested()
+            DemoData.seedIfRequested()
+            await DemoData.runSelfCheckIfRequested()
             #endif
             await settings.askForNotificationsOnce()
         }

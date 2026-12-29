@@ -1,4 +1,5 @@
 #if DEBUG
+import AppIntents
 import Foundation
 import SwiftData
 
@@ -62,6 +63,32 @@ enum DemoData {
             )
         }
         settings.applyDemoLimits([.groceries: 300, .dining: 40, .fuel: 200])
+    }
+
+    /// With `-selfCheck`, runs the Shortcuts action once, exactly as a Wallet
+    /// automation would, and writes its answer to Documents/selfcheck.txt.
+    /// The build workflow reads that file to confirm the action works.
+    @MainActor
+    static func runSelfCheckIfRequested() async {
+        guard ProcessInfo.processInfo.arguments.contains("-selfCheck") else { return }
+        let intent = LogTransactionIntent()
+        intent.amount = "12,34 €"
+        intent.merchant = "LIDL BULGARIA 204"
+        intent.card = "Visa"
+
+        var report: String
+        do {
+            let result = try await intent.perform()
+            let answer: String? = result.value
+            report = "OK\n" + (answer ?? "")
+        } catch {
+            report = "FAILED\n\(error)"
+        }
+        try? report.write(
+            to: URL.documentsDirectory.appending(path: "selfcheck.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
     }
 }
 
